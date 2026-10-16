@@ -78,6 +78,10 @@ in
       libreoffice
       lightburn
       musescore
+      # QGIS plugins that import defusedxml have to find it on the interpreter
+      # path the wrapper builds: the in-app plugin manager installs plugin code
+      # into $XDG_DATA_HOME but cannot add Python dependencies to the Nix store.
+      (qgis.override { extraPythonPackages = ps: [ ps.defusedxml ]; })
       qimgv
       qalculate-gtk
       qFlipper
