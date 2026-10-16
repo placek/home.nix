@@ -78,7 +78,21 @@
           "3, monitor:DP-2"
         ];
 
-        windowrule = [ "tile 1, match:class ^(kitty)$" ];
+        windowrule = [
+          "tile 1, match:class ^(kitty)$"
+
+          # Dwarf Fortress 0.47 is an SDL 1.2 game, and nixpkgs now reaches it
+          # through two stacked shims: SDL_compat (1.2 -> 2) on top of
+          # sdl2-compat (2 -> 3) on top of SDL3. Tiling the window makes the
+          # compositor resize it away from the grid the game asked for, and the
+          # texture rebuild that follows corrupts the heap somewhere in that
+          # chain -- the game dies on SIGSEGV or SIGABRT within seconds, at a
+          # different malloc assertion each run. Floating it lets the game keep
+          # the 1440x480 it derives from WINDOWEDX/WINDOWEDY, so the resize path
+          # never runs. DF 50 is class `dwarfort`, is native Wayland and is
+          # unaffected.
+          "float 1, match:class ^(Dwarf_Fortress)$"
+        ];
 
         exec-once = [
           "${pkgs.wayvnc}/bin/wayvnc 0.0.0.0 5900"
