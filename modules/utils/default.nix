@@ -60,8 +60,8 @@ in
     ./nnn.nix
     ./scripts.nix
     ./gcalcli.nix
-    ./hermes-agent.nix
-    ./freetoken.nix
+#     ./hermes-agent.nix
+#     ./freetoken.nix
     ./graft.nix
     ./gutcheck.nix
   ];
