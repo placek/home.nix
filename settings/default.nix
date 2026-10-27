@@ -44,6 +44,8 @@
       silquenarmo.key = "s";
       binarapps.email = "p.placzynski@binarapps.com";
       binarapps.key = "d";
+      pawel.email = "pawel@kpitech.pl";
+      pawel.key = "f";
     };
   };
 }
