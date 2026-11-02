@@ -133,7 +133,14 @@ in
 
   ################################## BOOT ######################################
   boot.loader.systemd-boot.configurationLimit = 3;
-  boot.kernelModules = [ "kvm-amd" ];
+  boot.kernelModules = [ "kvm-amd" "ramoops" ];
+  # ramoops is CONFIG_PSTORE_RAM=m on this kernel, so its settings have to go
+  # through modprobe -- module.param= on the command line is only dependable for
+  # built-ins. ecc=1 error-corrects the crash buffer itself, which is the point
+  # when memory is the suspect: a corrupted dump would be worse than none.
+  boot.extraModprobeConfig = ''
+    options ramoops mem_address=0x7e000000 mem_size=0x400000 record_size=0x20000 ecc=1
+  '';
   boot.initrd.kernelModules = [ "nvidia" "nvidia_modeset" "nvidia_uvm" "nvidia_drm" ];
   boot.kernelParams = [
     "nvidia-drm.modeset=1"
@@ -157,6 +164,18 @@ in
     # might otherwise have limped through.
     "panic_on_oops=1"
     "panic=20"
+    # Keep the oops text across the reboot panic_on_oops triggers. Without this
+    # the panic kills journald before it can flush, which is exactly how the
+    # 2026-11-02 10:04 crash got lost: the AMD reset reason proved a panic had
+    # happened ("ACPI power state transition", not the 0xCF9 write a normal
+    # reboot leaves) but nothing recorded where. efi_pstore is built in and
+    # claims the backend by default, yet this firmware stored nothing across
+    # that panic, so point pstore at ramoops and carve its buffer out by hand.
+    # 0x7e000000 sits inside the 0x0b021000-0x7efabfff System RAM block. If a
+    # kernel ever fails to boot after this changes, pick the previous
+    # generation in the systemd-boot menu.
+    "memmap=4M$0x7e000000"
+    "pstore.backend=ramoops"
   ];
   boot.extraModulePackages = [ ];
   boot.initrd.availableKernelModules = [ "xhci_pci" "usbhid" "usb_storage" "ahci" "sd_mod" "sdhci_pci" ];
@@ -192,6 +211,29 @@ in
   services.sshd.enable = true;
   services.cron.enable = true;
   services.openssh.extraConfig = "StreamLocalBindUnlink yes";
+  # 2392 failed password attempts arrived from a dozen hosts during one 15 h
+  # boot on 2026-11-02 (176.53.159.197/198 alone accounted for 625). placek has
+  # authorizedKeys below and root is already prohibit-password, so passwords buy
+  # nothing here and only expose a weak one. KbdInteractive goes too: it is a
+  # second route to the same PAM password check.
+  services.openssh.settings.PasswordAuthentication = false;
+  services.openssh.settings.KbdInteractiveAuthentication = false;
+  # NixOS ships an sshd jail, so enabling fail2ban is enough to pick it up.
+  # Private ranges are ignored so docker, traefik and LAN traffic can never get
+  # this host to ban itself off its own network.
+  services.fail2ban = {
+    enable = true;
+    maxretry = 5;
+    bantime = "1h";
+    bantime-increment.enable = true;
+    ignoreIP = [
+      "127.0.0.0/8"
+      "::1"
+      "10.0.0.0/8"
+      "172.16.0.0/12"
+      "192.168.0.0/16"
+    ];
+  };
   services.printing.enable = true;
   services.udisks2.enable = true;
   services.clamav.daemon.enable = true;
