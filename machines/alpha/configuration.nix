@@ -144,11 +144,38 @@ in
     # hardware.firmware below (the kernel's own built-in EDIDs were removed in
     # Linux 6.x, so drm.edid_firmware needs a real firmware file).
     "drm.edid_firmware=DP-1:edid/1920x1080.bin,DP-2:edid/1920x1080.bin"
+    # Turn a kernel oops into an immediate panic and reboot instead of a slow,
+    # unrecoverable freeze. On 2026-11-01 an oops landed inside
+    # d_alloc_parallel, so the dying task never released the dentry-hash
+    # spinlock it held; every later path lookup spun on it forever, RCU grace
+    # periods stopped completing, and systemd, dhcpcd, traefik, immich and every
+    # docker healthcheck piled up in D state. With dhcpcd wedged the network
+    # went too, and nothing could be signalled, so recovery needed sysrq at the
+    # keyboard. Panicking instead keeps no lock held and the box comes back on
+    # its own; the oops still survives in pstore.
+    # Trade-off: any oops now takes the machine down at once, including ones it
+    # might otherwise have limped through.
+    "panic_on_oops=1"
+    "panic=20"
   ];
   boot.extraModulePackages = [ ];
   boot.initrd.availableKernelModules = [ "xhci_pci" "usbhid" "usb_storage" "ahci" "sd_mod" "sdhci_pci" ];
   boot.loader.efi.canTouchEfiVariables = true;
   boot.loader.systemd-boot.enable = true;
+  # memtest86+ in the boot menu, to chase the kernel oopses of 2026-10-27,
+  # 2026-10-30 and 2026-11-01 (x2). Those corrupted pointers in unrelated
+  # subsystems -- mm, slab, block, binfmt, dcache -- and showed hardware-shaped
+  # damage: a valid kernel pointer with one high bit cleared (0xffff -> 0xefff)
+  # and ASCII text sitting in a slab freelist slot. Prime suspect is the memory:
+  # 2x64 GB dual-rank Kingston KF556C36-64 on EXPO 5600, where AMD rates 4 ranks
+  # on AM5 at 3600. Not proven though -- every crashing boot ran 6.18.57 or
+  # 6.18.59, and 6.18.60 has been clean so far, so a kernel bug fixed in .60 is
+  # still a live alternative. An hour of stressapptest on 80 GB passed clean,
+  # which only rules out a gross defect in the pages userspace got.
+  # Reading the results needs a display on the *motherboard* HDMI (the iGPU) --
+  # memtest86+ writes nothing to disk, and the RTX 5080 DP outputs stay dark
+  # until the drm.edid_firmware workaround above loads, i.e. long after POST.
+  boot.loader.systemd-boot.memtest86.enable = true;
   boot.kernel.sysctl."kernel.unprivileged_userns_clone" = 1;
   boot.consoleLogLevel = 0;
   boot.supportedFilesystems = [ "ntfs" ];
