@@ -58,6 +58,7 @@ in
   #memory,
   #disk,
   #network,
+  #custom-net,
   #bluetooth,
   #mpris,
   #pulseaudio,
@@ -80,6 +81,14 @@ in
     color: ${config.gui.theme.base03};
   }
 
+  #custom-net.warn {
+    color: ${config.gui.theme.base0B};
+  }
+
+  #custom-net.fault {
+    color: ${config.gui.theme.base09};
+  }
+
   #custom-pomodoro.work {
     color: ${config.gui.theme.base09};
   }
@@ -90,6 +99,7 @@ in
   }
 
   #network:hover,
+  #custom-net:hover,
   #disk:hover,
   #bluetooth:hover,
   #battery:hover,

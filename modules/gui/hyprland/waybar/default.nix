@@ -8,6 +8,7 @@ let
   mail_status = import ./mail_status.nix { inherit pkgs; };
   weather_status = import ./weather_status.nix { inherit pkgs config; };
   clock_status = import ./clock_status.nix { inherit pkgs config; };
+  net_status = import ./net_status.nix { inherit pkgs config; };
   dunst_status = import ./dunst_status.nix { inherit pkgs; };
   micIcon = builtins.fromJSON ''"\uf130"'';      # nf-fa-microphone
   micMuteIcon = builtins.fromJSON ''"\uf131"'';  # nf-fa-microphone_slash
@@ -33,7 +34,7 @@ in
 
           "group/stats" = {
             orientation = "inherit";
-            modules = [ "cpu" "custom/gpu" "memory" "disk" "network" "bluetooth" ];
+            modules = [ "cpu" "custom/gpu" "memory" "disk" "custom/net" "bluetooth" ];
             drawer = {
               transition-duration = 500;
               transition-left-to-right = true;
@@ -99,14 +100,13 @@ in
             tooltip = false;
           };
 
-          network = {
-            format-wifi = " 󰖩  {essid} ";
-            format-ethernet = " 󱘖  {ifname} ";
-            format-alt = " 󱘖  {ipaddr}/{cidr} ";
-            format-linked = " 󱘖  {ifname} (no IP) ";
-            format-disconnected = " 󱘖  disconnected ";
-            tooltip-format = " 󰅧  {bandwidthUpBytes} 󰅢  {bandwidthDownBytes} ";
-            interval = 1;
+          "custom/net" = {
+            exec = "${net_status}/bin/net_status";
+            format = " {}  ";
+            format-alt = " {alt} ";
+            interval = 2;
+            tooltip = true;
+            return-type = "json";
           };
 
           bluetooth = {
