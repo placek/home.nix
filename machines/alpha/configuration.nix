@@ -542,6 +542,7 @@ in
     ripgrep
     ffmpeg
     gcc             # przy budowaniu sporadycznych wheeli z C-extensions
+    ethtool         # diagnostyka warstwy fizycznej NIC: stan linku, negocjacja, liczniki błędów
   ];
 
   # Dla wheeli z natywnymi binariami linkowanymi do FHS-owego ld-linux
