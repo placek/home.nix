@@ -1,11 +1,11 @@
 { pkgs, ... }:
 let
-  version = "0.5.14";
+  version = "0.5.28";
 
   # Pinned version (not "latest") for reproducibility.
   src = pkgs.fetchurl {
     url = "https://github.com/block/buzz/releases/download/desktop-v${version}/Buzz_${version}_amd64.AppImage";
-    hash = "sha256-o5LYWRZfoi+FAKlQuiCsa4p3OFHmHeVzKp/VU11LKKg=";
+    hash = "sha256-YCI6wn2HQiJqC149teH5dEGyZ/9jq7kFeTsz/mVoh0w=";
   };
 
   # AppImage is stripped of infra libs and relies on the host GStreamer stack.

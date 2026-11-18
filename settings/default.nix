@@ -13,6 +13,10 @@
     nix.package = pkgs.nix;
     nix.settings.system-features = [ "big-parallel" "kvm" "benchmark" ];
     nixpkgs.config.allowUnfree = true;
+    # qutebrowser inherits QtWebEngine's trust store, which still honours the
+    # withdrawn eMudhra CA; nixpkgs flags every version for it, so key the
+    # exception off the package name instead of a version that moves each bump.
+    nixpkgs.config.allowInsecurePredicate = pkg: lib.getName pkg == "qutebrowser";
 
     programs.home-manager.enable = true;
 

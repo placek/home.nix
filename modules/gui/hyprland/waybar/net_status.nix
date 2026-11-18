@@ -32,9 +32,9 @@ pkgs.writeScriptBin "net_status" ''
   STATE = pathlib.Path(
       os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "waybar-net.json"
 
-  ETH_ICON = chr(0xF1616)   # nf-md-ethernet_cable
-  DOWN_ICON = chr(0xF0162)  # nf-md-arrow_down
-  UP_ICON = chr(0xF0167)    # nf-md-arrow_up
+  ETH_ICON = chr(0xF1616)   # nf-md-connection
+  DOWN_ICON = chr(0xF0045)  # nf-md-arrow_down
+  UP_ICON = chr(0xF005D)    # nf-md-arrow_up
 
   # Counters that indicate a real fault. rx_dropped/tx_dropped are deliberately
   # absent: they count kernel-side buffer drops, not wire problems, and tick up
