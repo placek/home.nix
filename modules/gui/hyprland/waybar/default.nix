@@ -5,7 +5,7 @@
 }:
 let
   gpu_status = import ./gpu_status.nix { inherit pkgs config; };
-  mail_status = import ./mail_status.nix { inherit pkgs; };
+  mail_status = import ./mail_status.nix { inherit pkgs config; };
   weather_status = import ./weather_status.nix { inherit pkgs config; };
   clock_status = import ./clock_status.nix { inherit pkgs config; };
   net_status = import ./net_status.nix { inherit pkgs config; };
