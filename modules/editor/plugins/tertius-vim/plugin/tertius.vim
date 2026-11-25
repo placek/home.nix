@@ -182,11 +182,13 @@ endfunction
 function! s:_tertius_llm_init() abort
   let g:tertius_config.llmBaseUrl = !empty($LLAMA_CPP_BASE_URL) ? $LLAMA_CPP_BASE_URL : 'http://localhost:8088/v1'
   let g:tertius_config.llmEndpoint = '/chat/completions'
+  let g:tertius_config.llmModel = !empty($LLAMA_CPP_MODEL) ? $LLAMA_CPP_MODEL : 'orchestrator'
 endfunction
 
 " request LLM body
 function! s:_tertius_llm_request_body(messages) abort
-  let l:body = { 'messages': a:messages,
+  let l:body = { 'model': g:tertius_config.llmModel,
+               \ 'messages': a:messages,
                \ 'tools': g:tertius_config.tools,
                \ 'tool_choice': 'auto'
                \ }
@@ -196,7 +198,7 @@ endfunction
 " process LLM request
 function! s:_tertius_request(messages) abort
   let l:body = <sid>_tertius_llm_request_body(a:messages)
-  let l:cmd = '--silent --fail ' .
+  let l:cmd = '--silent ' .
             \ '--request POST ' .
             \ '--header "Content-Type: application/json" ' .
             \ '--data ' . shellescape(l:body) . ' ' .
@@ -319,7 +321,15 @@ function! s:_tertius_handle_response(messages, ...) abort
   endif
 
   if has_key(l:message, 'content') && type(l:message.content) == type('')
-    call setline(1, split(l:message.content, "\n"))
+    let l:lines = split(l:message.content, "\n")
+    if empty(l:lines)
+      echoerr 'Tertius: empty content in response message'
+      return
+    endif
+    call setline(1, l:lines)
+    if line('$') > len(l:lines)
+      call deletebufline('%', len(l:lines) + 1, line('$'))
+    endif
   else
     echoerr "Tertius: no content in response message"
   endif
