@@ -18,6 +18,8 @@ let
     tmux display-menu -T "#[align=centre]Windows / Panes" -x C -y C "''${args[@]}"
   '';
 
+  trismegistosBin = "${config.home.homeDirectory}/.local/bin/trismegistos";
+
   # Spawns claude command in a new pane to the right of the current one
   claudeSpawn = pkgs.writeShellScript "tmux-claude-spawn" ''
     claude
@@ -25,12 +27,28 @@ let
 
   # Spawns hermes command in a new pane to the right of the current one
   hermesSpawn = pkgs.writeShellScript "tmux-hermes-spawn" ''
-    /home/placek/.local/bin/trismegistos
+    ${trismegistosBin}
   '';
 
-  # Menu for spawning claude or hermes in a new pane
+  # The harness in the pane's own directory: the split already starts there, so
+  # `direnv exec` only has to load that directory's .envrc — a tmux-spawned pane
+  # has no direnv shell hook, so without this the harness would see a bare
+  # environment. On failure the pane blocks on a keypress instead of vanishing,
+  # which is how a blocked .envrc stays visible (`direnv allow` not run yet).
+  trismegistosSpawn = pkgs.writeShellScript "tmux-trismegistos-spawn" ''
+    direnv exec "$PWD" ${trismegistosBin} "$@"
+    status=$?
+    if [ "$status" -ne 0 ]; then
+      printf '\n[trismegistos exited %s] press any key to close…' "$status"
+      read -rn1 _
+    fi
+  '';
+
+  # Menu for spawning a harness in a new pane; trismegistos is the default pick
+  # (-C 0 pre-selects the first entry, so C-q followed by Enter launches it).
   spawnMenu = pkgs.writeShellScript "tmux-spawn-menu" ''
-    tmux display-menu -T "#[align=centre]Spawn" -x C -y C \
+    tmux display-menu -T "#[align=centre]Spawn" -x C -y C -C 0 \
+      "trismegistos" "" "split-window -h -c '#{pane_current_path}' '${trismegistosSpawn}' ; select-layout main-vertical" \
       "claude" "" "split-window -h -c '#{pane_current_path}' '${claudeSpawn}' ; select-layout main-vertical" \
       "hermes" "" "split-window -h -c '#{pane_current_path}' '${hermesSpawn}' ; select-layout main-vertical"
   '';
@@ -95,6 +113,8 @@ in
         set -g pane-border-lines heavy
         set -g pane-border-style "fg=colour8"
         set -g renumber-windows on
+        set -g set-titles on
+        set -g set-titles-string "#T"
         set -g status on
         set -g status-justify left
         set -g status-left "#[fg=colour0,bg=#{?client_prefix,colour4,colour3},bold]   "
