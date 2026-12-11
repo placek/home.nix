@@ -158,6 +158,15 @@ in
       codex              # OpenAI Codex CLI
       whisper-cpp-vulkan # speech to text
       python313Packages.huggingface-hub
+
+      # the coding agent's checkers -- the only tools that can say a change is
+      # WRONG rather than find it. They used to live in the trismegistos sandbox
+      # image; its terminal now runs on this host (that repo's decision 0004), so
+      # they have to be on the login PATH, which a nix shell would not reach.
+      # `make check` in trismegistos fails when any of them is missing.
+      ruff               # python linter and formatter
+      pyright            # python type checker
+      gitleaks           # scan a diff for committed secrets
     ];
   };
 }
