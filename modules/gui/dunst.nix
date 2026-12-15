@@ -9,7 +9,12 @@
     services.dunst.settings = {
       global = {
         follow = "none";
-        monitor = 0;
+        # Pin notifications to the horizontal screen. dunst can only name a
+        # monitor by index, and on Wayland that index is the order the outputs
+        # are advertised in, which here matches Hyprland's monitor ids: DP-1
+        # (the rotated one) is 0 and DP-2 is 1. Re-plugging a monitor can
+        # renumber them, and then this has to follow.
+        monitor = 1;
 
         width = 500;
         origin = "top-right";
