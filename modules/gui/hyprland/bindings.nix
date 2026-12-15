@@ -49,24 +49,24 @@ let
 
   # Hyprland binds are global, so the keypad cannot be rebound "inside the
   # Hermes window" -- instead every keypad press runs this gate, which drops the
-  # event unless Hermes has focus and otherwise replays the wanted shortcut.
-  # Nothing else binds F13-F18, so swallowing them outside Hermes costs nothing.
+  # event unless Hermes has focus. Nothing else binds F13-F18, so swallowing
+  # them outside Hermes costs nothing.
   #
-  # The shortcuts are the ones Hermes itself listens for, not invented ones:
-  # bare Enter / Escape click the approval card's run / deny button
-  # (apps/desktop/src/lib/keybinds/approval-keys.ts -- it matches `event.key`
-  # and refuses Alt or Shift, so the plain keys are the only way in), Ctrl+PageDown
-  # is a default of `session.next` and Ctrl+Shift+D of `composer.dictate`
-  # (lib/keybinds/actions.ts).
+  # The four named actions go through hermesctl, which is the app's own control
+  # surface rather than a guess at its shortcuts: approve and deny answer the
+  # oldest pending request over the gateway's RPC, while next and dictate reach
+  # the window through `hyprctl dispatch sendshortcut`, matched by class. None
+  # of them needs the window focused -- only this gate asks for that.
   #
-  # The replay goes through ydotool (/dev/uinput) rather than wtype, because
-  # wtype puts every keysym it is handed on a single synthetic keycode: Chromium
-  # then reports the right `event.key` but the wrong `event.code`, and Hermes
-  # builds every non-letter combo from `event.code`
-  # (apps/desktop/src/lib/keybinds/combo.ts). Ctrl+PageDown therefore reached it
-  # as Ctrl+Escape, while Ctrl+Shift+D -- a letter, taken from `event.key` --
-  # was the one shortcut that worked. uinput events carry the real keycode.
-  # Hence the raw evdev codes below; ydotool takes nothing else.
+  # Turning the encoder still injects a real wheel through ydotool (/dev/uinput)
+  # instead: hermesctl scrolls by whole pages, which is far too coarse for one
+  # detent of a knob. uinput is also why the keys stopped going through wtype --
+  # wtype puts every keysym on one synthetic keycode, so Chromium reported the
+  # right `event.key` and a bogus `event.code`, and Hermes builds every
+  # non-letter combo from `event.code`.
+  hermesctl = "${config.home.homeDirectory}/.local/bin/hermesctl";
+
+
   hermesKeypad = pkgs.writeShellScript "hermes-keypad" ''
     set -euo pipefail
 
@@ -78,19 +78,30 @@ let
     class=$(printf '%s' "$window" | ${pkgs.jq}/bin/jq -r '.class // "-"')
     [ "$class" = "${hermesClass}" ] || exit 0
 
-    # evdev: 1 ESC, 28 ENTER, 29 LEFTCTRL, 32 D, 42 LEFTSHIFT, 109 PAGEDOWN
+    # Answer the pending request; with nothing pending, the key falls through to
+    # the composer -- accept submits the draft, reject throws it away. Exit 3 is
+    # hermesctl's own "nothing to answer" and the only code allowed to fall
+    # through: on a real failure (a gateway mid-restart answers 1) touching the
+    # composer would be plain wrong.
+    answer_or() {
+      local rc=0
+      ${hermesctl} "$1" || rc=$?
+      if [ "$rc" -eq 0 ]; then exit 0; fi
+      if [ "$rc" -ne 3 ]; then exit "$rc"; fi
+      exec ${hermesctl} "$2"
+    }
+
     case "$action" in
-      reject)  exec $ydotool key 1:1 1:0 ;;
-      accept)  exec $ydotool key 28:1 28:0 ;;
-      next)    exec $ydotool key 29:1 109:1 109:0 29:0 ;;
-      dictate) exec $ydotool key 29:1 42:1 32:1 32:0 42:0 29:0 ;;
+      reject)  answer_or deny discard-input ;;
+      accept)  answer_or approve send-input ;;
+      next)    exec ${hermesctl} next ;;
+      dictate) exec ${hermesctl} dictate ;;
     esac
 
     # Wheel events land on whatever window is under the cursor, not on the
-    # focused one -- that is true of real and injected wheels alike. follow_mouse
-    # keeps the two together most of the time; when a focus bind has pulled them
-    # apart, park the cursor inside Hermes so the encoder never scrolls a
-    # different app.
+    # focused one. follow_mouse keeps the two together most of the time; when a
+    # focus bind has pulled them apart, park the cursor inside Hermes so the
+    # encoder never scrolls a different app.
     geometry=$(printf '%s' "$window" | ${pkgs.jq}/bin/jq -r '"\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')
     cursor=$(hyprctl -j cursorpos | ${pkgs.jq}/bin/jq -r '"\(.x) \(.y)"')
     read -r wx wy ww wh <<< "$geometry"
