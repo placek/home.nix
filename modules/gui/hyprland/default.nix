@@ -68,9 +68,14 @@
         master.new_on_top = true;
         master.orientation = "left";
         master.mfact = config.gui.master.mfact;
+        # DP-1 stands on its side, turned clockwise, so its output is rotated to
+        # match -- transform 1 is the one that comes out upright here, 3 renders
+        # it upside down. Rotating makes the logical size 1080x1920, so DP-2
+        # drops 420px to sit centred against its tall neighbour instead of
+        # aligned to the top (y=0 would align their top edges, y=840 the bottom).
         monitor = [
-          "DP-2,1920x1080@60,0x0,1"
-          "DP-1,1920x1080@60,1920x0,1"
+          "DP-2,1920x1080@60,0x420,1"
+          "DP-1,1920x1080@60,1920x0,1,transform,1"
         ];
         workspace = [
           "1, monitor:DP-2"
