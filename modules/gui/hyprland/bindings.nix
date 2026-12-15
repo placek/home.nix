@@ -29,6 +29,84 @@ let
     mkdir -p "$dir"
     printf '%s' "$next" > "$file"
   '';
+
+  # The keypad is the 1189:8890 macro pad, programmed in its own flash (see
+  # /srv/data/projects/placek/knob-pad): its three keys send F13-F15, the
+  # encoder F16/F17 for turning and F18 for pressing. evdev 183-188 become xkb
+  # keycodes 191-196, and they are bound by raw code because xkeyboard-config
+  # only maps F13-F24 to keysyms in symbols/fkeys, which `pc` -- and so the pl/us
+  # layouts here -- never includes.
+  keypadCodes = {
+    key1 = 191;
+    key2 = 192;
+    key3 = 193;
+    encoderLeft = 194;
+    encoderRight = 195;
+    encoderPress = 196;
+  };
+
+  hermesClass = "com.nousresearch.hermes";
+
+  # Hyprland binds are global, so the keypad cannot be rebound "inside the
+  # Hermes window" -- instead every keypad press runs this gate, which drops the
+  # event unless Hermes has focus and otherwise replays the wanted shortcut.
+  # Nothing else binds F13-F18, so swallowing them outside Hermes costs nothing.
+  #
+  # The shortcuts are the ones Hermes itself listens for, not invented ones:
+  # bare Enter / Escape click the approval card's run / deny button
+  # (apps/desktop/src/lib/keybinds/approval-keys.ts -- it matches `event.key`
+  # and refuses Alt or Shift, so the plain keys are the only way in), Ctrl+PageDown
+  # is a default of `session.next` and Ctrl+Shift+D of `composer.dictate`
+  # (lib/keybinds/actions.ts).
+  #
+  # The replay goes through ydotool (/dev/uinput) rather than wtype, because
+  # wtype puts every keysym it is handed on a single synthetic keycode: Chromium
+  # then reports the right `event.key` but the wrong `event.code`, and Hermes
+  # builds every non-letter combo from `event.code`
+  # (apps/desktop/src/lib/keybinds/combo.ts). Ctrl+PageDown therefore reached it
+  # as Ctrl+Escape, while Ctrl+Shift+D -- a letter, taken from `event.key` --
+  # was the one shortcut that worked. uinput events carry the real keycode.
+  # Hence the raw evdev codes below; ydotool takes nothing else.
+  hermesKeypad = pkgs.writeShellScript "hermes-keypad" ''
+    set -euo pipefail
+
+    action=$1
+    ydotool=${pkgs.ydotool}/bin/ydotool
+    export YDOTOOL_SOCKET=''${YDOTOOL_SOCKET:-/run/ydotoold/socket}
+
+    window=$(hyprctl -j activewindow)
+    class=$(printf '%s' "$window" | ${pkgs.jq}/bin/jq -r '.class // "-"')
+    [ "$class" = "${hermesClass}" ] || exit 0
+
+    # evdev: 1 ESC, 28 ENTER, 29 LEFTCTRL, 32 D, 42 LEFTSHIFT, 109 PAGEDOWN
+    case "$action" in
+      reject)  exec $ydotool key 1:1 1:0 ;;
+      accept)  exec $ydotool key 28:1 28:0 ;;
+      next)    exec $ydotool key 29:1 109:1 109:0 29:0 ;;
+      dictate) exec $ydotool key 29:1 42:1 32:1 32:0 42:0 29:0 ;;
+    esac
+
+    # Wheel events land on whatever window is under the cursor, not on the
+    # focused one -- that is true of real and injected wheels alike. follow_mouse
+    # keeps the two together most of the time; when a focus bind has pulled them
+    # apart, park the cursor inside Hermes so the encoder never scrolls a
+    # different app.
+    geometry=$(printf '%s' "$window" | ${pkgs.jq}/bin/jq -r '"\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')
+    cursor=$(hyprctl -j cursorpos | ${pkgs.jq}/bin/jq -r '"\(.x) \(.y)"')
+    read -r wx wy ww wh <<< "$geometry"
+    read -r cx cy <<< "$cursor"
+
+    if [ "$cx" -lt "$wx" ] || [ "$cy" -lt "$wy" ] \
+      || [ "$cx" -ge "$((wx + ww))" ] || [ "$cy" -ge "$((wy + wh))" ]; then
+      hyprctl dispatch movecursor "$((wx + ww / 2))" "$((wy + wh / 2))"
+    fi
+
+    # REL_WHEEL is positive upwards, one notch per step.
+    case "$action" in
+      scroll-down) exec $ydotool mousemove -w -- 0 -1 ;;
+      scroll-up)   exec $ydotool mousemove -w -- 0 1 ;;
+    esac
+  '';
 in
 {
   config = {
@@ -104,6 +182,20 @@ in
         ", XF86AudioMute,         exec, ${pkgs.wireplumber}/bin/wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
         ", XF86AudioLowerVolume,  exec, ${pkgs.wireplumber}/bin/wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
         ", XF86AudioRaiseVolume,  exec, ${pkgs.wireplumber}/bin/wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+ -l 1.0"
+
+        # Keypad, acted on only while Hermes has focus (see hermesKeypad)
+        ", code:${toString keypadCodes.key1}, exec, ${hermesKeypad} reject"
+        ", code:${toString keypadCodes.key2}, exec, ${hermesKeypad} next"
+        ", code:${toString keypadCodes.key3}, exec, ${hermesKeypad} accept"
+        ", code:${toString keypadCodes.encoderLeft},  exec, ${hermesKeypad} scroll-down"
+        ", code:${toString keypadCodes.encoderRight}, exec, ${hermesKeypad} scroll-up"
+        ", code:${toString keypadCodes.encoderPress}, exec, ${hermesKeypad} dictate"
+      ];
+
+      # `composer.dictate` is a toggle, so the encoder press sends it on both
+      # edges: down starts dictation, up stops it -- push to talk.
+      bindr = [
+        ", code:${toString keypadCodes.encoderPress}, exec, ${hermesKeypad} dictate"
       ];
 
       gesture = [

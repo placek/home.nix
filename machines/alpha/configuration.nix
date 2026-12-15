@@ -133,7 +133,7 @@ in
 
   ################################## BOOT ######################################
   boot.loader.systemd-boot.configurationLimit = 3;
-  boot.kernelModules = [ "kvm-amd" "ramoops" ];
+  boot.kernelModules = [ "kvm-amd" "ramoops" "uinput" ];
   # ramoops is CONFIG_PSTORE_RAM=m on this kernel, so its settings have to go
   # through modprobe -- module.param= on the command line is only dependable for
   # built-ins. ecc=1 error-corrects the crash buffer itself, which is the point
@@ -255,6 +255,22 @@ in
   services.displayManager.sddm.wayland.enable = true;
   services.displayManager.defaultSession = "hyprland";
   programs.hyprland.enable = true;
+
+  # ydotool injects input through /dev/uinput, i.e. as a real kernel input
+  # device, which is what the Hermes keypad binds in home-manager need: the
+  # userspace alternative (wtype, over the virtual-keyboard protocol) puts every
+  # keysym it is asked for on one synthetic keycode, so Chromium reports a
+  # correct `event.key` but a bogus `event.code` -- and Hermes derives every
+  # non-letter combo from `event.code`, so Ctrl+PageDown arrived as Ctrl+Escape.
+  # uinput keeps the keycode, and gives genuine discrete wheel events too.
+  programs.ydotool.enable = true;
+
+  # Gate the socket behind `input` rather than a fresh `ydotool` group: the
+  # running Hyprland session only carries the groups it was started with, so a
+  # new group would leave the keypad dead until the next login. `input` already
+  # grants read access to every evdev node, which is strictly more than writing
+  # synthetic events, so this widens nothing in practice.
+  programs.ydotool.group = "input";
   environment.sessionVariables = {
     GBM_BACKEND = "nvidia-drm";
     __GLX_VENDOR_LIBRARY_NAME = "nvidia";
