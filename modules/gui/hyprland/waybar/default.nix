@@ -22,11 +22,20 @@ in
       systemd.enable = true;
       enable = true;
       settings = {
+        # The full bar, on the horizontal screen only. 1080px of width cannot
+        # hold the stats, clock, mail and volume groups next to workspaces that
+        # render their window titles, and what overflowed was the tail of the
+        # workspace list -- exactly the part worth seeing. DP-1 gets its own
+        # stripped-down bar below instead.
+        #
+        # Named outright rather than as `!DP-1`: waybar matched that negation
+        # against nothing here, and the bar vanished from both screens.
         mainBar = {
           layer = "top";
           position = "top";
           height = 30;
           spacing = 0;
+          output = [ "DP-2" ];
 
           modules-left = [ "group/stats" ];
           modules-center = [ "hyprland/workspaces" ];
@@ -231,6 +240,30 @@ in
             format = " {} ";
             tooltip = true;
             on-click = "${pkgs.dunst}/bin/dunstctl set-paused toggle";
+          };
+        };
+
+        # The rotated screen carries the workspace list and nothing else, by
+        # bare number rather than by window title, so every workspace fits and
+        # late ones stay visible. Titles are not offered on hover either: waybar
+        # can only hang a tooltip on a window inside the tile, never on the
+        # workspace button itself, so covering the tile is not possible.
+        verticalBar = {
+          layer = "top";
+          position = "top";
+          height = 30;
+          spacing = 0;
+          output = [ "DP-1" ];
+
+          modules-left = [ ];
+          modules-center = [ "hyprland/workspaces" ];
+          modules-right = [ ];
+
+          "hyprland/workspaces" = {
+            format = " {name} ";
+            on-click = "activate";
+            disable-scroll = false;
+            all-outputs = false;
           };
         };
       };
