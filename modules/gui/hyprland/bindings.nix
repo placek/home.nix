@@ -154,6 +154,10 @@ in
         "$mod, mouse_up,   layoutmsg, mfact +0.02"
         # Toggle master area between an even 50-50 split and the wide default
         "$mod, t, exec, ${mfactToggle}"
+        # Stack windows one under another instead of side by side. Orientation
+        # is per-workspace in the master layout, so the rotated screen can sit
+        # on `top` while everything else stays on `left`.
+        "$mod, v, layoutmsg, orientationcycle left top"
 
         # Close / Quit
         "$mod, q, killactive"
