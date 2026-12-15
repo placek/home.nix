@@ -20,12 +20,12 @@ let
 
   trismegistosBin = "${config.home.homeDirectory}/.local/bin/trismegistos";
 
-  # Spawns claude command in a new pane to the right of the current one
+  # Spawns claude command in a new pane below the current one
   claudeSpawn = pkgs.writeShellScript "tmux-claude-spawn" ''
     claude
   '';
 
-  # Spawns hermes command in a new pane to the right of the current one
+  # Spawns hermes command in a new pane below the current one
   hermesSpawn = pkgs.writeShellScript "tmux-hermes-spawn" ''
     ${trismegistosBin}
   '';
@@ -48,9 +48,9 @@ let
   # (-C 0 pre-selects the first entry, so C-q followed by Enter launches it).
   spawnMenu = pkgs.writeShellScript "tmux-spawn-menu" ''
     tmux display-menu -T "#[align=centre]Spawn" -x C -y C -C 0 \
-      "trismegistos" "" "split-window -h -c '#{pane_current_path}' '${trismegistosSpawn}' ; select-layout main-vertical" \
-      "claude" "" "split-window -h -c '#{pane_current_path}' '${claudeSpawn}' ; select-layout main-vertical" \
-      "hermes" "" "split-window -h -c '#{pane_current_path}' '${hermesSpawn}' ; select-layout main-vertical"
+      "trismegistos" "" "split-window -v -c '#{pane_current_path}' '${trismegistosSpawn}' ; select-layout main-horizontal" \
+      "claude" "" "split-window -v -c '#{pane_current_path}' '${claudeSpawn}' ; select-layout main-horizontal" \
+      "hermes" "" "split-window -v -c '#{pane_current_path}' '${hermesSpawn}' ; select-layout main-horizontal"
   '';
 
   # Runs a single make rule inside a fresh pane and blocks on a keypress so the
@@ -84,7 +84,7 @@ let
     # Run under direnv so the listing matches the directory's environment.
     while IFS= read -r target; do
       key="''${keys:$i:1}"
-      args+=("$target" "$key" "split-window -h -c \"$dir\" \"${makeRun} '$dir' '$target'\"")
+      args+=("$target" "$key" "split-window -v -c \"$dir\" \"${makeRun} '$dir' '$target'\"")
       i=$((i + 1))
     done < <(direnv exec "$dir" make -C "$dir" -pRrq 2>/dev/null \
       | awk -F: '/^[a-zA-Z0-9][^$#\/\t =%]*:([^=]|$)/ {print $1}' \
@@ -127,9 +127,9 @@ in
         set -g window-status-format ""
         set -g window-status-separator ""
         set -s extended-keys always
-        set -g main-pane-width 60%
+        set -g main-pane-height 60%
 
-        bind -n C-Enter   split-window -h -c "#{pane_current_path}" \; select-layout main-vertical
+        bind -n C-Enter   split-window -v -c "#{pane_current_path}" \; select-layout main-horizontal
         bind -n C-q       run-shell -b "${spawnMenu}"
         bind -n C-BSpace  resize-pane -Z
         bind -n C-h       select-pane -t :.+
