@@ -9,6 +9,8 @@
     home.username = "placek";
     home.homeDirectory = "/home/placek";
     home.packages = [ pkgs.gnumake ];
+    # Binaries installed outside nix (trismegistos, hermes) live here.
+    home.sessionPath = [ "${config.home.homeDirectory}/.local/bin" ];
 
     nix.package = pkgs.nix;
     nix.settings.system-features = [ "big-parallel" "kvm" "benchmark" ];
