@@ -47,39 +47,23 @@ let
 
   hermesClass = "com.nousresearch.hermes";
 
-  # Hyprland binds are global, so the keypad cannot be rebound "inside the
-  # Hermes window" -- instead every keypad press runs this gate, which drops the
-  # event unless Hermes has focus. Nothing else binds F13-F18, so swallowing
-  # them outside Hermes costs nothing.
-  #
-  # The four named actions go through hermesctl, which is the app's own control
-  # surface rather than a guess at its shortcuts: approve and deny answer the
-  # oldest pending request over the gateway's RPC, while next and dictate reach
-  # the window through `hyprctl dispatch sendshortcut`, matched by class. None
-  # of them needs the window focused -- only this gate asks for that.
-  #
-  # Turning the encoder still injects a real wheel through ydotool (/dev/uinput)
-  # instead: hermesctl scrolls by whole pages, which is far too coarse for one
-  # detent of a knob. uinput is also why the keys stopped going through wtype --
-  # wtype puts every keysym on one synthetic keycode, so Chromium reported the
-  # right `event.key` and a bogus `event.code`, and Hermes builds every
-  # non-letter combo from `event.code`.
+  # Hyprland binds are global and nothing else claims F13-F18, so the keypad
+  # acts on Hermes from wherever you are -- approving a request no longer means
+  # first clicking into its window. hermesctl is what makes that honest: it is
+  # the app's own control surface, so approve and deny answer the oldest pending
+  # request over the gateway's RPC, while next, dictate and the composer
+  # commands reach the window through `hyprctl dispatch sendshortcut`, matched
+  # by class. None of it needs focus.
   hermesctl = "${config.home.homeDirectory}/.local/bin/hermesctl";
-
 
   hermesKeypad = pkgs.writeShellScript "hermes-keypad" ''
     set -euo pipefail
 
     action=$1
-    ydotool=${pkgs.ydotool}/bin/ydotool
-    export YDOTOOL_SOCKET=''${YDOTOOL_SOCKET:-/run/ydotoold/socket}
-
-    window=$(hyprctl -j activewindow)
-    class=$(printf '%s' "$window" | ${pkgs.jq}/bin/jq -r '.class // "-"')
-    [ "$class" = "${hermesClass}" ] || exit 0
+    jq=${pkgs.jq}/bin/jq
 
     # Answer the pending request; with nothing pending, the key falls through to
-    # the composer -- accept submits the draft, reject throws it away. Exit 3 is
+    # the composer -- accept sends the draft, reject throws it away. Exit 3 is
     # hermesctl's own "nothing to answer" and the only code allowed to fall
     # through: on a real failure (a gateway mid-restart answers 1) touching the
     # composer would be plain wrong.
@@ -98,24 +82,40 @@ let
       dictate) exec ${hermesctl} dictate ;;
     esac
 
-    # Wheel events land on whatever window is under the cursor, not on the
-    # focused one. follow_mouse keeps the two together most of the time; when a
-    # focus bind has pulled them apart, park the cursor inside Hermes so the
-    # encoder never scrolls a different app.
-    geometry=$(printf '%s' "$window" | ${pkgs.jq}/bin/jq -r '"\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')
-    cursor=$(hyprctl -j cursorpos | ${pkgs.jq}/bin/jq -r '"\(.x) \(.y)"')
-    read -r wx wy ww wh <<< "$geometry"
-    read -r cx cy <<< "$cursor"
+    # Only the encoder is left, and it is the one thing that cannot ignore the
+    # pointer: a wheel event goes to whatever window sits under the cursor. When
+    # the cursor is already on Hermes -- which is the usual case while reading it
+    # -- a real wheel through /dev/uinput gives the same fine step a mouse does.
+    # When it is not, the knob falls back to hermesctl, a page per detent, which
+    # is the finest step it offers. Coarser, but it beats yanking the cursor
+    # across the desk mid-sentence, which is what parking it there would do.
+    hermes=$(hyprctl -j clients | $jq -r --arg c "${hermesClass}" \
+      '[.[] | select(.class == $c)][0] // empty')
 
-    if [ "$cx" -lt "$wx" ] || [ "$cy" -lt "$wy" ] \
-      || [ "$cx" -ge "$((wx + ww))" ] || [ "$cy" -ge "$((wy + wh))" ]; then
-      hyprctl dispatch movecursor "$((wx + ww / 2))" "$((wy + wh / 2))"
+    onHermes=no
+    if [ -n "$hermes" ]; then
+      read -r wx wy ww wh <<< "$(printf '%s' "$hermes" \
+        | $jq -r '"\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')"
+      read -r cx cy <<< "$(hyprctl -j cursorpos | $jq -r '"\(.x) \(.y)"')"
+      if [ "$cx" -ge "$wx" ] && [ "$cy" -ge "$wy" ] \
+        && [ "$cx" -lt "$((wx + ww))" ] && [ "$cy" -lt "$((wy + wh))" ]; then
+        onHermes=yes
+      fi
     fi
 
     # REL_WHEEL is positive upwards, one notch per step.
+    ydotool=${pkgs.ydotool}/bin/ydotool
+    export YDOTOOL_SOCKET=''${YDOTOOL_SOCKET:-/run/ydotoold/socket}
+
     case "$action" in
-      scroll-down) exec $ydotool mousemove -w -- 0 -1 ;;
-      scroll-up)   exec $ydotool mousemove -w -- 0 1 ;;
+      scroll-down)
+        if [ "$onHermes" = yes ]; then exec $ydotool mousemove -w -- 0 -1; fi
+        exec ${hermesctl} scroll down
+        ;;
+      scroll-up)
+        if [ "$onHermes" = yes ]; then exec $ydotool mousemove -w -- 0 1; fi
+        exec ${hermesctl} scroll up
+        ;;
     esac
   '';
 in
